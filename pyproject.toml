@@ -1,6 +1,6 @@
 [project]
 name = "instrument-registry"
-version = "0.4.4"
+version = "0.4.5"
 description = "Resolve and maintain canonical financial instrument records from ISINs, symbols, and names"
 authors = [
     { name = "Roman Medvedev", email = "pypi@romavm.dev" }
@@ -27,7 +27,7 @@ classifiers = [
 dependencies = [
     "pydantic==2.13.4",
     "pyyaml>=6.0",
-    "pydantic-market-data>=0.4.0",
+    "pydantic-market-data>=0.8.0",
     "diskcache>=5.6.3",
     "platformdirs>=4.9.2",
     "treaty>=1.0.0,<2",

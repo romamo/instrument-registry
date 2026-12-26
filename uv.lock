@@ -259,7 +259,7 @@ wheels = [
 
 [[package]]
 name = "instrument-registry"
-version = "0.4.4"
+version = "0.4.5"
 source = { editable = "." }
 dependencies = [
     { name = "diskcache" },
@@ -295,7 +295,7 @@ requires-dist = [
     { name = "py-openfigi2", marker = "extra == 'providers'", specifier = ">=0.2.1" },
     { name = "py-yfinance", marker = "extra == 'providers'", specifier = ">=0.4.3" },
     { name = "pydantic", specifier = "==2.13.4" },
-    { name = "pydantic-market-data", specifier = ">=0.4.0" },
+    { name = "pydantic-market-data", specifier = ">=0.8.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "treaty", specifier = ">=1.0.0,<2" },
 ]

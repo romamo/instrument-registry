@@ -25,6 +25,7 @@ from pydantic_market_data.models import (
 
 from .interfaces import DataProvider, InstrumentLookup, ProviderName, SearchResult
 from .models import AssetClass, InstrumentType, _map_asset_class
+from .quotes import in_minor_unit
 
 logger = logging.getLogger(__name__)
 
@@ -331,7 +332,19 @@ def search_isin(criteria: SecurityQuery) -> list[SearchResult]:
     """
     Searches for securities across all providers using SecurityQuery.
     Returns typed search results from each provider.
+
+    A currency with a minor unit also finds the line quoted in it when no line is quoted in
+    the currency itself: GBP finds a London line quoted in pence, whose result says GBX.
     """
+    results = _search_quoted_in(criteria)
+    if results:
+        return results
+    minor_criteria = in_minor_unit(criteria)
+    return _search_quoted_in(minor_criteria) if minor_criteria else []
+
+
+def _search_quoted_in(criteria: SecurityQuery) -> list[SearchResult]:
+    """``search_isin`` for lines quoted in exactly ``criteria.currency``, when it is set"""
     results = []
 
     # OpenFIGI first: resolves ISIN/FIGI to ticker and metadata, then finds a price provider
@@ -360,29 +373,32 @@ def search_isin(criteria: SecurityQuery) -> list[SearchResult]:
                 openfigi_result.provider = price_provider
                 openfigi_result.symbol = confirmed_sym
                 logger.info("Provider: %s selected for %s", price_provider.value, confirmed_sym)
-            elif price_on:
-                # price_on was supplied but no provider confirmed the price — reject the result
-                # to avoid persisting an unvalidated validation_point
+            else:
+                # OpenFIGI's bare ticker names no exchange, so on Yahoo it can be another
+                # security: Vodafone's London "VOD" is the US depositary receipt there
                 logger.info(
-                    "Rejecting result: price_on %.4f on %s not confirmed by any provider",
-                    float(price_on.price.root),
-                    price_on.date,
+                    "Rejecting %s: no provider confirmed it in %s%s",
+                    ticker_str,
+                    criteria.currency or "any currency",
+                    f" at {price_on.price.root} on {price_on.date}" if price_on else "",
                 )
                 return []
-            else:
-                logger.info(
-                    "Provider: none confirmed for %s, defaulting to %s",
-                    ticker_str,
-                    openfigi_result.provider.value,
-                )
             return [openfigi_result]
 
     providers = get_available_providers()
 
+    # Providers fall back from an unknown ISIN to a symbol search, which can answer with another
+    # security ("BP" finds BPGG on FT). Only a matching price tells them apart.
+    provider_criteria = (
+        criteria.model_copy(update={"symbol": None})
+        if criteria.isin and not criteria.price_on
+        else criteria
+    )
+
     for p in providers:
         try:
             data_provider = get_data_provider(p)
-            security_result = data_provider.resolve(criteria)
+            security_result = data_provider.resolve(provider_criteria)
             if security_result:
                 aclass = (
                     _map_asset_class(security_result.asset_class)
@@ -429,7 +445,7 @@ def search_isin(criteria: SecurityQuery) -> list[SearchResult]:
         if derived and derived != str(criteria.symbol):
             crypto_criteria = criteria.model_copy(update={"symbol": derived})
             logger.debug(f"Retrying resolution with derived ticker: {crypto_criteria.symbol}")
-            return search_isin(crypto_criteria)
+            return _search_quoted_in(crypto_criteria)
 
     return results
 
@@ -592,8 +608,9 @@ def resolve_security(
     # 2. Programmatic FX Resolution
     # Only perform FX resolution if the user is searching for CASH/FOREX
     # or hasn't specified an asset class. Symbols like 'TRX' should be resolved
-    # via online search if looking for Crypto.
-    if criteria.symbol:
+    # via online search if looking for Crypto. An ISIN or FIGI names a security, so its
+    # three-letter ticker is not a currency: VOD in GBP is not the pair VODGBP.
+    if criteria.symbol and not (criteria.isin or criteria.figi):
         from .models import AssetClass
 
         is_cash_search = (
