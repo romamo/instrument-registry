@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+- **Dependencies**: `treaty>=1.0.0,<2` instead of `>=1.0.0rc30,<1.1`, so the package installs beside others on any treaty 1.x
+
 ## [0.4.3] - 2026-10-05
 
 ### Changed

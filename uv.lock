@@ -297,7 +297,7 @@ requires-dist = [
     { name = "pydantic", specifier = "==2.13.4" },
     { name = "pydantic-market-data", specifier = ">=0.4.0" },
     { name = "pyyaml", specifier = ">=6.0" },
-    { name = "treaty", specifier = ">=1.0.0rc30,<1.1" },
+    { name = "treaty", specifier = ">=1.0.0,<2" },
 ]
 provides-extras = ["providers"]
 
@@ -914,11 +914,11 @@ wheels = [
 
 [[package]]
 name = "treaty"
-version = "1.0.0rc30"
+version = "1.0.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/7f/6f/a738f1e0b027ae9da64e1b2b1cb7ff888cdeaa3e673789a475405feb3f9d/treaty-1.0.0rc30.tar.gz", hash = "sha256:5480194304a32e97c42d8eb6d3474226ac69704d653910811e1023e53a5036ea", size = 564137, upload-time = "2026-10-03T15:46:48.718Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/73/46/5be13dc284a9ceea6ac0d4e609e99748377df78d5f1a38f53fa1f9261c30/treaty-1.0.0.tar.gz", hash = "sha256:a943513334bf51a373fa8774f753cce05a87f93ccef6ea8ffce1c1288c0d6b28", size = 522644, upload-time = "2026-11-03T11:51:42.034Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4d/93/9ccc8eebb65ca6208b4f0399ee59bdd88782097698a8fcfc2e5f7a695fe6/treaty-1.0.0rc30-py3-none-any.whl", hash = "sha256:2f47f486dfac347c0db032c1123adc81f7463949324834aa444e9603d55afb47", size = 562435, upload-time = "2026-10-03T15:46:47.146Z" },
+    { url = "https://files.pythonhosted.org/packages/25/ec/97f36c1b8b01637ea52d03bdde052a75dd7342db127ff7fc3549e1d23c85/treaty-1.0.0-py3-none-any.whl", hash = "sha256:7d0cf4e2456002460437fef35291a083e32d918ddb73e8ef742273c9af680774", size = 566548, upload-time = "2026-11-03T11:51:40.526Z" },
 ]
 
 [[package]]
