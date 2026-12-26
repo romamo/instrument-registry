@@ -5,10 +5,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from pydantic_market_data.models import Currency, SecurityQuery, Symbol
+from pydantic_market_data.models import Currency, CurrencyCode, SecurityQuery, Symbol
 
 from .interfaces import ProviderName, SearchResult
 from .models import AssetClass, Instrument, InstrumentFile, InstrumentType, _map_asset_class
+from .quotes import in_minor_unit, minor_unit
 from .resources import get_instrument_files
 
 logger = logging.getLogger(__name__)
@@ -38,6 +39,14 @@ class StrictSafeLoader(yaml.SafeLoader):
                 )
             seen_keys.add(key)
         return super().construct_mapping(node, deep=deep)
+
+
+def _quoted_in(instruments: list[Instrument], currency: CurrencyCode.Input) -> list[Instrument]:
+    """The instruments in ``currency``, else those in its minor unit"""
+    for code in (currency, minor_unit(currency)):
+        if code and (matches := [c for c in instruments if str(c.currency) == str(code).upper()]):
+            return matches
+    return []
 
 
 class InstrumentRegistry:
@@ -138,6 +147,9 @@ class InstrumentRegistry:
         - ISIN match AND currency match (when currency is provided)
         - ISIN match alone (when currency is not provided)
         - symbol/name match (only when neither ISIN nor FIGI is present)
+
+        With no instrument in the currency itself, one quoted in its minor unit matches: a GBP
+        query finds the instrument saved in GBX.
         """
         # 1. FIGI — globally unique; short-circuit everything else
         if criteria.figi:
@@ -151,16 +163,14 @@ class InstrumentRegistry:
         if criteria.isin:
             isin_matches = self._by_isin.get(str(criteria.isin).upper(), [])
             if criteria.currency:
-                curr = str(criteria.currency).upper()
-                isin_matches = [c for c in isin_matches if str(c.currency).upper() == curr]
+                isin_matches = _quoted_in(isin_matches, criteria.currency)
             candidates.extend(isin_matches)
 
         # 3. Symbol — only when no strict identifier (ISIN/FIGI) was provided
         elif criteria.symbol:
             sym_matches = self._by_symbol.get(str(criteria.symbol).upper(), [])
             if criteria.currency:
-                curr = str(criteria.currency).upper()
-                sym_matches = [c for c in sym_matches if str(c.currency).upper() == curr]
+                sym_matches = _quoted_in(sym_matches, criteria.currency)
             candidates.extend(sym_matches)
 
         # 4. Asset-class filter: skipped when an ISIN is given, since it identifies one instrument
@@ -333,6 +343,11 @@ def build_instrument(
         raise ValueError("--asset-class is required (could not be inferred from provider metadata)")
 
     from .models import Tickers, ValidationPoint
+
+    # The ticker's line is quoted in pence though the query said pounds: record what it quotes
+    minor_criteria = in_minor_unit(criteria)
+    if minor_criteria and metadata and str(metadata.currency) == str(minor_criteria.currency):
+        criteria = minor_criteria
 
     comm_currency = (
         Currency(str(criteria.currency).upper())

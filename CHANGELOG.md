@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-26
+
+### Fixed
+- **Lines quoted in pence are found by a `GBP` query**: when no line is quoted in pounds, `resolve`, `resolve-batch`, `add --fetch` and `search_isin` look for the one quoted in `GBX`, and check a given price in pence (1.27 pounds against 127). The result and the saved record say `GBX`, the unit the ticker's prices are in, and a later `GBP` query finds that record. The same holds for `ZAR`/`ZAC` and `ILS`/`ILA`. py-yfinance since 0.5.0 and py-ftmarkets since 0.9.0 label these lines `GBX`, so such a query matched nothing there
+- **An ISIN no provider confirms is not found** instead of resolving to OpenFIGI's bare ticker on Yahoo, which can be another security: Vodafone's ISIN in `GBP` gave the US depositary receipt `VOD`, priced in dollars and labelled `GBP`
+- **An ISIN no longer resolves by its symbol alone**: with no price to check, providers are asked for the ISIN only, since their symbol search can answer with another security (`BP` found `BPGG:LSE:GBP`)
+- **A three-letter symbol given with an ISIN or FIGI is not read as a currency**: `VOD` in `GBP` became the pair `VODGBP=X`
+
+### Changed
+- **Dependencies**: `pydantic-market-data>=0.8.0` instead of `>=0.4.0`, the first with minor-unit currencies
+
 ## [0.4.4] - 2026-12-26
 
 ### Changed
