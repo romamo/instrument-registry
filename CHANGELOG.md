@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-26
+
 ### Changed
-- **Dependencies**: `treaty>=1.0.0,<2` instead of `>=1.0.0rc30,<1.1`, so the package installs beside others on any treaty 1.x
+- **Dependencies**: `treaty>=1.0.0,<2` instead of `>=1.0.0rc30,<1.1`, so the package installs beside others on any treaty 1.x; treaty 1.2.0 masks credentials, such as cookies and tokens, in library logs, printed text and crash messages
+
+### Security
+- The lock file moves to patched releases of certifi, urllib3, soupsieve, lxml, idna and pydantic-settings; the published package does not pin them
 
 ## [0.4.3] - 2026-10-05
 
