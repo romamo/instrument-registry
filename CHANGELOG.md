@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-27
+
+### Fixed
+- **A FIGI finds the listing it names**: with no ISIN, the lookup took OpenFIGI's bare ticker to Yahoo and dropped its exchange, so the FIGI of Vodafone in London gave the US depositary receipt `VOD`, 16.35 dollars labelled `GBX`. The ticker now carries the exchange OpenFIGI names (`VOD` on `LN` is `VOD.L` on Yahoo, `VOD:LSE` on FT), and counts only when the provider answers with that listing
+- **A FIGI no provider confirms is not found**, as an ISIN already was. On an exchange with no known Yahoo or FT code, only a matching `price` and `date` confirm the ticker, and a symbol given with a FIGI is not searched for by itself
+- **A FIGI lookup with no currency reports the one the listing is quoted in**, where it left it empty
+
 ## [0.4.5] - 2026-12-26
 
 ### Fixed
