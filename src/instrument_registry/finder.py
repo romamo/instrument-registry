@@ -19,10 +19,12 @@ from pydantic_market_data.models import (
     CurrencyCode,
     Price,
     PriceVerificationError,
+    Security,
     SecurityQuery,
     Symbol,
 )
 
+from .exchanges import is_listing, listing_tickers
 from .interfaces import DataProvider, InstrumentLookup, ProviderName, SearchResult
 from .models import AssetClass, InstrumentType, _map_asset_class
 from .quotes import in_minor_unit
@@ -198,8 +200,8 @@ def derive_provider_ticker(
     return None
 
 
-def _resolve_via_openfigi(criteria: SecurityQuery) -> SearchResult | None:
-    """Use OpenFIGI to resolve ISIN/FIGI to ticker, name, and FIGI metadata.
+def _resolve_via_openfigi(criteria: SecurityQuery) -> tuple[SearchResult, str | None] | None:
+    """Use OpenFIGI to resolve ISIN/FIGI to ticker, name, and FIGI metadata, with its exchCode.
 
     Priority: FIGI → ISIN (matches resolve_candidates order).
     Falls back to ISIN when FIGI yields no results (e.g. currency filter excludes it).
@@ -258,7 +260,7 @@ def _resolve_via_openfigi(criteria: SecurityQuery) -> SearchResult | None:
         else (CurrencyCode(Currency(str(best.currency).upper())) if best.currency else None)
     )
 
-    return SearchResult(
+    result = SearchResult(
         provider=ProviderName.YAHOO,
         symbol=sym,
         name=best.name or sym,
@@ -269,19 +271,49 @@ def _resolve_via_openfigi(criteria: SecurityQuery) -> SearchResult | None:
         asset_class=asset_class,
         instrument_type=inst_type,
     )
+    return result, best.exchange
+
+
+def _resolve_listing(
+    dp: DataProvider,
+    provider: ProviderName,
+    ticker: str,
+    exchange: str | None,
+    currency: CurrencyCode | str | None,
+) -> Security | None:
+    """The provider's own record of OpenFIGI's ``ticker`` on ``exchange``, or None.
+
+    A provider can answer a ticker it does not know with a similar one, so the answer counts
+    only when it is the listing asked for.
+    """
+    for symbol in listing_tickers(ticker, exchange, provider):
+        try:
+            found = dp.resolve(SecurityQuery(symbol=symbol, currency=currency))
+        except _PydanticValidationError as exc:
+            logger.debug("Provider %s: validation error resolving %s: %s", provider, symbol, exc)
+            continue
+        if found and is_listing(str(found.symbol), symbol, provider):
+            return found
+    return None
 
 
 def _find_price_provider(
     ticker: str,
     isin: str | None = None,
-    currency: CurrencyCode | None = None,
+    currency: CurrencyCode | str | None = None,
     validation_date: date | None = None,
     validation_price: float | None = None,
-) -> tuple[ProviderName, str] | None:
-    """Find the first provider that confirms this security; return (provider, provider_symbol).
+    exchange: str | None = None,
+) -> tuple[ProviderName, str, CurrencyCode | str | None] | None:
+    """Find the first provider that confirms this security.
+
+    Returns (provider, provider_symbol, currency), the currency being ``currency`` when it is
+    set and otherwise the one the provider quotes a listing found by its exchange in.
 
     When isin is provided each provider resolves it to their own ticker format
     (e.g. FT → SEMU:LSE:USD, Yahoo → CHIP.SW) before attempting validation.
+    Without isin the listing is found by ticker and OpenFIGI's exchange code (VOD on LN →
+    VOD.L); on an exchange not known here only a matching price confirms the bare ticker.
     When a validation point is supplied the provider's price must match.
     """
     for p in get_available_providers():
@@ -289,7 +321,16 @@ def _find_price_provider(
 
         # Prefer ISIN-based resolution to get provider-specific symbol format
         sym = ticker
-        if isin:
+        quoted_in = currency
+        if not isin:
+            listing = _resolve_listing(dp, p, ticker, exchange, currency)
+            if listing:
+                sym = str(listing.symbol)
+                quoted_in = currency or listing.currency
+            elif validation_price is None or listing_tickers(ticker, exchange, p):
+                logger.debug("Provider %s: no %s on %s", p.value, ticker, exchange or "?")
+                continue
+        else:
             try:
                 resolved = dp.resolve(SecurityQuery(isin=isin, currency=currency))
             except _PydanticValidationError as exc:
@@ -318,11 +359,11 @@ def _find_price_provider(
                 logger.info("Provider %s: price mismatch for %s: %s", p.value, sym, exc)
                 valid = False
             if valid:
-                return p, sym
+                return p, sym, quoted_in
             logger.info("Provider %s: price mismatch, skipping", p.value)
         else:
             logger.info("Provider: %s resolved %s → %s", p.value, isin or ticker, sym)
-            return p, sym
+            return p, sym, quoted_in
 
     logger.info("Provider: none confirmed for %s", isin or ticker)
     return None
@@ -349,8 +390,9 @@ def _search_quoted_in(criteria: SecurityQuery) -> list[SearchResult]:
 
     # OpenFIGI first: resolves ISIN/FIGI to ticker and metadata, then finds a price provider
     if (criteria.isin or criteria.figi) and OpenFIGIDataSource is not None:
-        openfigi_result = _resolve_via_openfigi(criteria)
-        if openfigi_result:
+        resolved = _resolve_via_openfigi(criteria)
+        if resolved:
+            openfigi_result, exchange = resolved
             ticker_str = str(openfigi_result.symbol)
             price_on = criteria.price_on[0] if criteria.price_on else None
             logger.debug(
@@ -367,9 +409,11 @@ def _search_quoted_in(criteria: SecurityQuery) -> list[SearchResult]:
                 currency=criteria.currency,
                 validation_date=price_on.date if price_on else None,
                 validation_price=float(price_on.price.root) if price_on else None,
+                exchange=exchange,
             )
             if found:
-                price_provider, confirmed_sym = found
+                price_provider, confirmed_sym, quoted_in = found
+                openfigi_result.currency = openfigi_result.currency or quoted_in
                 openfigi_result.provider = price_provider
                 openfigi_result.symbol = confirmed_sym
                 logger.info("Provider: %s selected for %s", price_provider.value, confirmed_sym)
@@ -387,11 +431,11 @@ def _search_quoted_in(criteria: SecurityQuery) -> list[SearchResult]:
 
     providers = get_available_providers()
 
-    # Providers fall back from an unknown ISIN to a symbol search, which can answer with another
-    # security ("BP" finds BPGG on FT). Only a matching price tells them apart.
+    # Providers know no FIGI and fall back from an unknown ISIN to a symbol search, which can
+    # answer with another security ("BP" finds BPGG on FT). Only a matching price tells them apart.
     provider_criteria = (
         criteria.model_copy(update={"symbol": None})
-        if criteria.isin and not criteria.price_on
+        if (criteria.isin or criteria.figi) and not criteria.price_on
         else criteria
     )
 
